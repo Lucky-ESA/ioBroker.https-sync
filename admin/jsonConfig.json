@@ -1,0 +1,165 @@
+{
+    "i18n": true,
+    "type": "panel",
+    "items": {
+        "tab1": {
+            "type": "panel",
+            "label": "Adapter settings for https-sync",
+            "newLine": true,
+            "items": {
+                "_headerDefault": {
+                    "type": "header",
+                    "text": "Server settings",
+                    "size": 2
+                },
+                "states_url": {
+                    "type": "text",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "label": "https",
+                    "tooltip": "https_tt",
+                    "default": "https://example.com/iobroker/iobroker.php"
+                },
+                "login_url": {
+                    "type": "text",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "label": "login_url",
+                    "tooltip": "login_url_tt",
+                    "default": "https://example.com/iobroker/login.php"
+                },
+                "apikey": {
+                    "type": "password",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "label": "apikey",
+                    "tooltip": "apikey_tt",
+                    "default": ""
+                },
+                "secretKey": {
+                    "type": "password",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "label": "secretKey",
+                    "tooltip": "secretKey_tt",
+                    "default": ""
+                },
+                "_headerAdapter": {
+                    "type": "header",
+                    "text": "Mqtt settings",
+                    "size": 2
+                },
+                "mqtt_address": {
+                    "type": "text",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "label": "mqtt_address",
+                    "tooltip": "mqtt_address_tt",
+                    "default": ""
+                },
+                "mqtt_user": {
+                    "type": "text",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "label": "mqtt_user",
+                    "tooltip": "mqtt_user_tt",
+                    "default": ""
+                },
+                "mqtt_pw": {
+                    "type": "password",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "label": "mqtt_pw",
+                    "tooltip": "mqtt_pw_tt",
+                    "default": ""
+                }
+            }
+        },
+        "_headerAdapter": {
+            "type": "header",
+            "text": "Enums",
+            "size": 2
+        },
+        "enums": {
+            "newLine": true,
+            "xs": 12,
+            "sm": 12,
+            "md": 12,
+            "lg": 12,
+            "xl": 12,
+            "noDelete": false,
+            "type": "table",
+            "items": [
+                {
+                    "type": "checkbox",
+                    "attr": "active_enum",
+                    "label": "active_enum",
+                    "tooltip": "active_enum_tt",
+                    "default": false,
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 12,
+                    "xl": 12
+                },
+                {
+                    "type": "text",
+                    "label": "name",
+                    "tooltip": "name_tt",
+                    "attr": "desc",
+                    "default": "",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 12,
+                    "xl": 12
+                },
+                {
+                    "type": "selectSendTo",
+                    "label": "enum_name",
+                    "tooltip": "enum_name_tt",
+                    "attr": "enum_name",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 12,
+                    "xl": 12,
+                    "disabled": "!data.active_enum",
+                    "jsonData": "{\"enum\":\"enumlist\"}",
+                    "command": "getEnumList",
+                    "alsoDependsOn": ["active_enum"]
+                }
+            ]
+        }
+    }
+}

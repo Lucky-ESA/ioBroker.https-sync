@@ -1,0 +1,134 @@
+{
+    "common": {
+        "name": "https-sync",
+        "version": "0.0.1",
+        "news": {
+            "0.0.1": {
+                "en": "initial release",
+                "de": "Erstveröffentlichung",
+                "ru": "Начальная версия",
+                "pt": "lançamento inicial",
+                "nl": "Eerste uitgave",
+                "fr": "Première version",
+                "it": "Versione iniziale",
+                "es": "Versión inicial",
+                "pl": "Pierwsze wydanie",
+                "uk": "Початкова версія",
+                "zh-cn": "首次出版"
+            }
+        },
+        "titleLang": {
+            "en": "HTTPS-SYNC",
+            "de": "HTTPS-SYNC",
+            "ru": "HTTPS-СИНХРОНИЗАЦИЯ",
+            "pt": "HTTPS-SINCRONIZAÇÃO",
+            "nl": "HTTPS-SYNC",
+            "fr": "SYNC HTTPS",
+            "it": "HTTPS-SYNC",
+            "es": "SINCRONIZACIÓN HTTPS",
+            "pl": "SYNCHRONIZACJA HTTPS",
+            "uk": "HTTPS-SYNC",
+            "zh-cn": "HTTPS 同步"
+        },
+        "desc": {
+            "en": "Sync your states with your homepage",
+            "de": "Synchronisieren Sie Ihre Bundesstaaten mit Ihrer Homepage",
+            "ru": "Синхронизируйте свои состояния с домашней страницей",
+            "pt": "Sincronize seus estados com sua página inicial",
+            "nl": "Synchroniseer uw staten met uw startpagina",
+            "fr": "Synchronisez vos états avec votre page d'accueil",
+            "it": "Sincronizza i tuoi stati con la tua home page",
+            "es": "Sincroniza tus estados con tu página de inicio",
+            "pl": "Zsynchronizuj swoje stany ze stroną główną",
+            "uk": "Синхронізуйте свої стани з домашньою сторінкою",
+            "zh-cn": "将您的状态与主页同步"
+        },
+        "authors": [
+            "Lucky-ESA <github@luckyskills.de>"
+        ],
+        "keywords": [
+            "sync",
+            "https",
+            "object",
+            "state"
+        ],
+        "licenseInformation": {
+            "type": "free",
+            "license": "MIT"
+        },
+        "platform": "Javascript/Node.js",
+        "icon": "https-sync.png",
+        "enabled": true,
+        "extIcon": "https://raw.githubusercontent.com/Lucky-ESA/ioBroker.https-sync/main/admin/https-sync.png",
+        "readme": "https://github.com/Lucky-ESA/ioBroker.https-sync/blob/main/README.md",
+        "loglevel": "info",
+        "tier": 3,
+        "mode": "daemon",
+        "type": "communication",
+        "messagebox": true,
+        "compact": true,
+        "connectionType": "cloud",
+        "dataSource": "push",
+        "docs": {
+            "en": "docs/en/README.md",
+            "de": "docs/de/README.md"
+        },
+        "adminUI": {
+            "config": "json"
+        },
+        "dependencies": [
+            {
+                "js-controller": ">=6.0.11"
+            }
+        ],
+        "globalDependencies": [
+            {
+                "admin": ">=7.0.23"
+            }
+        ]
+    },
+    "native": {
+        "enums": [],
+        "states_url": "",
+        "login_url": "",
+        "apikey": "",
+        "secretKey": "",
+        "mqtt_address": "",
+        "mqtt_user": "",
+        "mqtt_pw": ""
+    },
+    "encryptedNative": [
+        "apikey",
+        "secretKey",
+        "mqtt_pw"
+    ],
+    "protectedNative": [
+        "apikey",
+        "secretKey",
+        "mqtt_pw"
+    ],
+    "objects": [],
+    "instanceObjects": [
+        {
+            "_id": "info",
+            "type": "channel",
+            "common": {
+                "name": "Information"
+            },
+            "native": {}
+        },
+        {
+            "_id": "info.connection",
+            "type": "state",
+            "common": {
+                "role": "indicator.connected",
+                "name": "Device or service connected",
+                "type": "boolean",
+                "read": true,
+                "write": false,
+                "def": false
+            },
+            "native": {}
+        }
+    ]
+}
