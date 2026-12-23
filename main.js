@@ -40,6 +40,7 @@ class HttpsSync extends utils.Adapter {
         this.debounceTimer = null;
         this.maxWaitTimer = null;
         this.networkUnblockTimer = null;
+        this.midnightResetTimer = null;
         this.stopAdapter = false;
         this.restartLimit = {
             restartCount: 0,
@@ -104,6 +105,10 @@ class HttpsSync extends utils.Adapter {
             return;
         }
 
+        // 0. Create objects
+        await this.initLimitStates();
+        await this.createInfos();
+
         // 1. Read out stored states
         const session = await this.getStateAsync(`state.session`);
         if (session && session.val != null && typeof session.val === "string" && session.val.length > 10) {
@@ -148,9 +153,9 @@ class HttpsSync extends utils.Adapter {
             }
         }
 
-        // 2. Create data points & synchronize stored values
-        await this.initLimitStates();
-        await this.createInfos();
+        // 2. synchronize stored values
+        await this.updateLastSyncState(0); // Checks upon startup whether a new day has begun
+        this.scheduleMidnightSyncReset();
         await this.saveNetworkOfflineState();
         await this.setRequestErrorCount();
 
@@ -229,6 +234,10 @@ class HttpsSync extends utils.Adapter {
             if (this.networkUnblockTimer) {
                 this.clearTimeout(this.networkUnblockTimer);
                 this.networkUnblockTimer = null;
+            }
+            if (this.midnightResetTimer) {
+                this.clearTimeout(this.midnightResetTimer);
+                this.midnightResetTimer = null;
             }
             callback();
         } catch (error) {
@@ -337,7 +346,7 @@ class HttpsSync extends utils.Adapter {
                                 typeof enums[enum_single][enum_key].common.name === "object"
                                     ? enums[enum_single][enum_key].common.name[this.lang]
                                     : enums[enum_single][enum_key].common.name;
-                            enum_array.push({ label: name, value: enum_key });
+                            enum_array.push({ label: `${enum_single} - ${name}`, value: enum_key });
                         }
                     }
                     if (enum_array && Object.keys(enum_array).length > 0) {
@@ -517,21 +526,17 @@ class HttpsSync extends utils.Adapter {
                 this.subscribeForeignObjects(enum_single.enum_name);
                 const enum_obj = await this.getForeignObjectAsync(enum_single.enum_name);
                 this.log.debug(JSON.stringify(enum_obj));
-                // @ts-ignore
                 if (
                     enum_obj &&
+                    enum_obj.type === "enum" &&
                     enum_obj.common &&
-                    // @ts-ignore
-                    typeof enum_obj.common.members === "object" &&
-                    // @ts-ignore
+                    Array.isArray(enum_obj.common.members) &&
                     enum_obj.common.members.length > 0
                 ) {
-                    // @ts-ignore
                     this.enum_object[enum_single.enum_name] = enum_obj.common.members;
-                    // @ts-ignore
                     for (const objectId of enum_obj.common.members) {
                         const obj = await this.getForeignObjectAsync(objectId);
-                        if (obj) {
+                        if (obj && obj.type === "state" && obj.common) {
                             const state = await this.getForeignStateAsync(objectId);
                             if (state) {
                                 const adapter = objectId.split(".").slice(0, 2).join(".");
@@ -539,7 +544,9 @@ class HttpsSync extends utils.Adapter {
                                     this.ada_subscribe[adapter] = [];
                                 }
                                 const name =
-                                    typeof obj.common.name === "object" ? obj.common.name[this.lang] : obj.common.name;
+                                    typeof obj.common.name === "object" && obj.common.name !== null
+                                        ? obj.common.name[this.lang] || obj.common.name.en
+                                        : obj.common.name;
                                 const data = {
                                     objectId: objectId,
                                     adapter: adapter,
@@ -554,6 +561,7 @@ class HttpsSync extends utils.Adapter {
                                     role: obj.common.role,
                                     name: name,
                                 };
+
                                 if (!this.enum_states[objectId]) {
                                     this.ada_subscribe[adapter].push(objectId);
                                     all_states.push(data);
@@ -855,9 +863,16 @@ class HttpsSync extends utils.Adapter {
                 this.log.debug(`Error sending the states (HTTP ${response.status}): ${JSON.stringify(result)}`);
                 ++this.requestErrorLimit.requestErrorCount;
             } else {
-                // @ts-ignore
-                this.log.debug(`Successfully synchronized: ${result.count} entries processed.`);
+                const sentCount =
+                    typeof result === "object" &&
+                    result !== null &&
+                    "count" in result &&
+                    typeof result.count === "number"
+                        ? result.count
+                        : itemsArray.length;
+                this.log.debug(`Successfully synchronized: ${sentCount} entries processed.`);
                 this.requestErrorLimit.requestErrorCount = 0;
+                await this.updateLastSyncState(sentCount);
                 if (this.networkOfflineState.count > 0) {
                     this.networkOfflineState.count = 0;
                     await this.saveNetworkOfflineState();
@@ -913,8 +928,14 @@ class HttpsSync extends utils.Adapter {
 
             const result = await response.json();
 
-            // @ts-ignore
-            const isEncrypted = result && typeof result === "object" && result.iv && result.tag && result.ciphertext;
+            const isEncrypted =
+                typeof result === "object" &&
+                result !== null &&
+                "iv" in result &&
+                "tag" in result &&
+                "ciphertext" in result &&
+                Boolean(result.iv && result.tag && result.ciphertext);
+
             const payload = isEncrypted ? this.decryptPayload(result) : result;
 
             if (!response.ok) {
@@ -927,6 +948,11 @@ class HttpsSync extends utils.Adapter {
                 this.networkOfflineState.count = 0;
                 await this.saveNetworkOfflineState();
             }
+            const sentCount =
+                typeof result === "object" && result !== null && "count" in result && typeof result.count === "number"
+                    ? result.count
+                    : itemsArray.length;
+            await this.updateLastSyncState(sentCount);
             this.log.debug(`Server response: ${JSON.stringify(payload)}`);
             this.log.debug(`Erfolgreich synchronisiert: ${payload.count ?? 0} Einträge verarbeitet.`);
             this.requestErrorLimit.requestErrorCount = 0;
@@ -1146,6 +1172,62 @@ class HttpsSync extends utils.Adapter {
 
         await this.saveNetworkOfflineState();
         await this.setRequestErrorCount();
+    }
+
+    /**
+     * Saves the count of sent items and the current timestamp to state.lastSync.
+     * Resets totalCount automatically on a new day.
+     *
+     * @param {number} sentCount
+     */
+    async updateLastSyncState(sentCount) {
+        const now = new Date();
+        // Aktuelles Datum im Format YYYY-MM-DD (lokale Zeitzone)
+        const today = now.toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
+
+        let totalCount = 0;
+        const currentState = await this.getStateAsync("state.lastSync");
+
+        if (currentState && typeof currentState.val === "string" && currentState.val.startsWith("{")) {
+            try {
+                const parsed = JSON.parse(currentState.val);
+                // Nur übernehmen, wenn der gespeicherte Eintrag vom heutigen Tag stammt
+                if (parsed.day === today) {
+                    totalCount = Number(parsed.totalCount) || 0;
+                }
+            } catch {
+                // Parse-Fehler ignorieren und bei 0 starten
+            }
+        }
+
+        const payload = {
+            count: sentCount,
+            totalCount: totalCount + sentCount,
+            lastSync: sentCount > 0 ? now.toLocaleString("de-DE", { timeZone: "Europe/Berlin" }) : "",
+            day: today,
+        };
+
+        await this.setState("state.lastSync", {
+            val: JSON.stringify(payload),
+            ack: true,
+        });
+    }
+
+    scheduleMidnightSyncReset() {
+        if (this.midnightResetTimer) {
+            this.clearTimeout(this.midnightResetTimer);
+            this.midnightResetTimer = null;
+        }
+
+        const now = new Date();
+        const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 2); // 00:00:02 Uhr
+        const msUntilMidnight = nextMidnight.getTime() - now.getTime();
+
+        this.midnightResetTimer = this.setTimeout(async () => {
+            this.log.debug("Midnight reached – resetting daily sync counter (totalCount).");
+            await this.updateLastSyncState(0);
+            this.scheduleMidnightSyncReset(); // Timer direkt für die nächste Nacht planen
+        }, msUntilMidnight);
     }
 
     /**
