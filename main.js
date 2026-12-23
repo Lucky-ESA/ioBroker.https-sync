@@ -154,7 +154,7 @@ class HttpsSync extends utils.Adapter {
         }
 
         // 2. synchronize stored values
-        await this.updateLastSyncState(0); // Checks upon startup whether a new day has begun
+        await this.updateLastSyncState(0, 0); // Checks upon startup whether a new day has begun
         this.scheduleMidnightSyncReset();
         await this.saveNetworkOfflineState();
         await this.setRequestErrorCount();
@@ -910,7 +910,7 @@ class HttpsSync extends utils.Adapter {
             });
 
             if (response.status === 401) {
-                this.log.warn("Server meldet 401 Unauthorized. Versuche Token-Refresh und Wiederholung...");
+                this.log.warn("Server reports 401 Unauthorized. Attempting token refresh and retry...");
                 await this.refreshAccessToken();
                 token = this.authState.accessToken;
 
@@ -940,7 +940,7 @@ class HttpsSync extends utils.Adapter {
 
             if (!response.ok) {
                 ++this.requestErrorLimit.requestErrorCount;
-                this.log.debug(`Fehler beim Senden der States (HTTP ${response.status}): ${JSON.stringify(payload)}`);
+                this.log.debug(`Error sending the states (HTTP ${response.status}): ${JSON.stringify(payload)}`);
                 await this.setRequestErrorCount();
                 return;
             }
@@ -954,7 +954,7 @@ class HttpsSync extends utils.Adapter {
                     : itemsArray.length;
             await this.updateLastSyncState(sentCount);
             this.log.debug(`Server response: ${JSON.stringify(payload)}`);
-            this.log.debug(`Erfolgreich synchronisiert: ${payload.count ?? 0} Einträge verarbeitet.`);
+            this.log.debug(`Successfully synchronized: ${payload.count ?? 0} Entries processed.`);
             this.requestErrorLimit.requestErrorCount = 0;
         } catch (error) {
             await this.errorHandler(error);
@@ -1175,25 +1175,33 @@ class HttpsSync extends utils.Adapter {
     }
 
     /**
-     * Saves the count of sent items and the current timestamp to state.lastSync.
-     * Resets totalCount automatically on a new day.
+     * Saves the count of sent items, request counters, and timestamp to state.lastSync.
+     * Resets daily counters automatically on a new day.
      *
      * @param {number} sentCount
+     * @param {number} [requestIncrement]
      */
-    async updateLastSyncState(sentCount) {
+    async updateLastSyncState(sentCount, requestIncrement = 1) {
         const now = new Date();
-        // Aktuelles Datum im Format YYYY-MM-DD (lokale Zeitzone)
         const today = now.toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
 
         let totalCount = 0;
+        let requestCount = 0;
+        let totalRequests = 0;
+        let lastSync = "";
+
         const currentState = await this.getStateAsync("state.lastSync");
 
         if (currentState && typeof currentState.val === "string" && currentState.val.startsWith("{")) {
             try {
                 const parsed = JSON.parse(currentState.val);
-                // Nur übernehmen, wenn der gespeicherte Eintrag vom heutigen Tag stammt
+                totalRequests = Number(parsed.totalRequests) || 0;
+
+                // Tageszähler nur übernehmen, wenn der gespeicherte Eintrag von heute stammt
                 if (parsed.day === today) {
                     totalCount = Number(parsed.totalCount) || 0;
+                    requestCount = Number(parsed.requestCount) || 0;
+                    lastSync = parsed.lastSync || "";
                 }
             } catch {
                 // Parse-Fehler ignorieren und bei 0 starten
@@ -1203,7 +1211,9 @@ class HttpsSync extends utils.Adapter {
         const payload = {
             count: sentCount,
             totalCount: totalCount + sentCount,
-            lastSync: sentCount > 0 ? now.toLocaleString("de-DE", { timeZone: "Europe/Berlin" }) : "",
+            requestCount: requestCount + requestIncrement,
+            totalRequests: totalRequests + requestIncrement,
+            lastSync: requestIncrement > 0 ? now.toLocaleString("de-DE", { timeZone: "Europe/Berlin" }) : lastSync,
             day: today,
         };
 
@@ -1225,7 +1235,7 @@ class HttpsSync extends utils.Adapter {
 
         this.midnightResetTimer = this.setTimeout(async () => {
             this.log.debug("Midnight reached – resetting daily sync counter (totalCount).");
-            await this.updateLastSyncState(0);
+            await this.updateLastSyncState(0, 0);
             this.scheduleMidnightSyncReset(); // Timer direkt für die nächste Nacht planen
         }, msUntilMidnight);
     }
