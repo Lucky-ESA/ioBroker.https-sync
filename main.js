@@ -1038,10 +1038,12 @@ class HttpsSync extends utils.Adapter {
      * Check whether the error was caused by a lack of internet access or a forced disconnection.
      *
      * @param {any} error
-     * @returns {boolean}
+     * @returns {boolean} Return true for no internet connection
      */
     isNetworkOfflineError(error) {
-        if (!error) return false;
+        if (!error) {
+            return false;
+        }
         if (error.name === "TimeoutError" || error.name === "AbortError") {
             return true;
         }
