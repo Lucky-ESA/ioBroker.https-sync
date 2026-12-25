@@ -123,17 +123,36 @@ class HttpsSync extends utils.Adapter {
         if (session && session.val != null && typeof session.val === "string" && session.val.length > 10) {
             try {
                 this.authState = JSON.parse(this.decrypt(session.val));
-                this.log.debug(`Use old session data!`);
+                this.log.info(`Use old session data!`);
             } catch (e) {
-                this.log.debug(`Use new session data! - ${e}`);
+                this.log.info(`Use new session data! - ${e}`);
             }
+        }
+
+        const deviceIdState = await this.getStateAsync("state.deviceId");
+        const storedDeviceId = deviceIdState && typeof deviceIdState.val === "string" ? deviceIdState.val.trim() : "";
+
+        if (this.authState.deviceId && storedDeviceId) {
+            if (this.authState.deviceId !== storedDeviceId) {
+                this.log.warn(
+                    `Device ID mismatch: session (${this.authState.deviceId}) != info.deviceId (${storedDeviceId}). Using session ID.`,
+                );
+                await this.setState("state.deviceId", this.authState.deviceId, true);
+            }
+        } else if (this.authState.deviceId && !storedDeviceId) {
+            await this.setState("state.deviceId", this.authState.deviceId, true);
+        } else if (!this.authState.deviceId && storedDeviceId) {
+            this.authState.deviceId = storedDeviceId;
+            this.log.debug(`Restored device ID from info.deviceId: ${storedDeviceId}`);
+        } else {
+            this.getDeviceId();
         }
 
         const errCount = await this.getStateAsync(`state.requestErrorLimit`);
         if (errCount && errCount.val != null && typeof errCount.val === "string" && errCount.val.startsWith("{")) {
             const infoErrCount = JSON.parse(errCount.val);
             if (Object.keys(infoErrCount).length === 5) {
-                this.log.debug(`Use old requestErrorLimit data!`);
+                this.log.info(`Use old requestErrorLimit data!`);
                 this.requestErrorLimit = infoErrCount;
             }
         }
@@ -142,7 +161,7 @@ class HttpsSync extends utils.Adapter {
         if (resCount && resCount.val != null && typeof resCount.val === "string" && resCount.val.startsWith("{")) {
             const infoCount = JSON.parse(resCount.val);
             if (Object.keys(infoCount).length === 5) {
-                this.log.debug(`Use old restartLimit data!`);
+                this.log.info(`Use old restartLimit data!`);
                 this.restartLimit = infoCount;
             }
         }
@@ -156,9 +175,9 @@ class HttpsSync extends utils.Adapter {
                     limit: 5,
                     blockedUntil: parsed.blockedUntil || 0,
                 };
-                this.log.debug(`Use old networkOfflineState data!`);
+                this.log.info(`Use old networkOfflineState data!`);
             } catch (e) {
-                this.log.warn(`Could not parse networkOfflineState: ${e.message}`);
+                this.log.info(`Could not parse networkOfflineState: ${e.message}`);
             }
         }
 
@@ -673,6 +692,7 @@ class HttpsSync extends utils.Adapter {
                     }
                 }
             }
+            this.log.info(`Synchronize ${all_states.length} objects`);
             this.sendEncrypted(all_states);
             return true;
         }
@@ -873,6 +893,7 @@ class HttpsSync extends utils.Adapter {
             val: this.encrypt(JSON.stringify(this.authState)),
             ack: true,
         });
+        await this.setState("state.deviceId", { val: this.authState.deviceId, ack: true });
     }
 
     /**
@@ -913,7 +934,7 @@ class HttpsSync extends utils.Adapter {
             });
 
             if (response.status === 401) {
-                this.log.warn("Server reports 401 Unauthorized. Attempting token refresh and retry...");
+                this.log.info("Server reports 401 Unauthorized. Attempting token refresh and retry...");
                 await this.refreshAccessToken();
                 token = this.authState.accessToken;
 
