@@ -89,8 +89,10 @@
     },
     "native": {
         "enums": [],
+        "name": "",
         "states_url": "",
         "login_url": "",
+        "device_url": "",
         "apikey": "",
         "secretKey": "",
         "mqtt_address": "",

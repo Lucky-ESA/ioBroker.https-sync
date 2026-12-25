@@ -6,6 +6,8 @@
     "active_enum_tt": "枚举启用",
     "apikey": "API密钥",
     "apikey_tt": "API 密钥必须与服务器上的相同。",
+    "device_url": "设备网址",
+    "device_url_tt": "用于检索活动会话的 URL",
     "enum_name": "枚举",
     "enum_name_tt": "枚举",
     "https": "服务器",
@@ -21,6 +23,8 @@
     "mqtt_user_tt": "MQTT-用户",
     "name": "姓名",
     "name_tt": "姓名",
+    "name_unique": "姓名",
+    "name_unique_tt": "作业的唯一名称",
     "secretKey": "秘钥",
     "secretKey_tt": "密钥必须是 32 位长，并且必须与服务器上的密钥相同。"
 }

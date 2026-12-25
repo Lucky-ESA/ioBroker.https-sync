@@ -6,6 +6,8 @@
     "active_enum_tt": "Enum activer",
     "apikey": "Clé API",
     "apikey_tt": "La clé API doit être la même sur le serveur.",
+    "device_url": "URL de l'appareil",
+    "device_url_tt": "URL de récupération des sessions actives",
     "enum_name": "Énumération",
     "enum_name_tt": "Énumération",
     "https": "Serveur",
@@ -21,6 +23,8 @@
     "mqtt_user_tt": "Utilisateur MQTT",
     "name": "Nom",
     "name_tt": "Nom",
+    "name_unique": "Nom",
+    "name_unique_tt": "Nom unique pour une mission",
     "secretKey": "Clé secrète",
     "secretKey_tt": "La clé secrète doit avoir une longueur de 32 bits et doit être la même sur le serveur."
 }

@@ -6,6 +6,8 @@
     "active_enum_tt": "Enum увімкнути",
     "apikey": "API-ключ",
     "apikey_tt": "Ключ API має бути однаковим на сервері.",
+    "device_url": "URL-адреса пристрою",
+    "device_url_tt": "URL-адреса для отримання активних сеансів",
     "enum_name": "Enum",
     "enum_name_tt": "Enum",
     "https": "Сервер",
@@ -21,6 +23,8 @@
     "mqtt_user_tt": "Користувач MQTT",
     "name": "Ім'я",
     "name_tt": "Ім'я",
+    "name_unique": "Ім'я",
+    "name_unique_tt": "Унікальна назва завдання",
     "secretKey": "Секретний ключ",
     "secretKey_tt": "Секретний ключ має мати довжину 32 біти та бути однаковим на сервері."
 }

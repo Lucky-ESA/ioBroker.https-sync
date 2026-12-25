@@ -6,6 +6,8 @@
     "active_enum_tt": "Wyliczenie włączone",
     "apikey": "Klucz API",
     "apikey_tt": "Klucz API musi być taki sam na serwerze.",
+    "device_url": "Adres URL urządzenia",
+    "device_url_tt": "Adres URL do pobierania aktywnych sesji",
     "enum_name": "Wyliczenie",
     "enum_name_tt": "Wyliczenie",
     "https": "Serwer",
@@ -21,6 +23,8 @@
     "mqtt_user_tt": "Użytkownik MQTT",
     "name": "Nazwa",
     "name_tt": "Nazwa",
+    "name_unique": "Nazwa",
+    "name_unique_tt": "Unikalna nazwa zadania",
     "secretKey": "Tajny klucz",
     "secretKey_tt": "Tajny klucz musi mieć długość 32 bitów i być taki sam na serwerze."
 }

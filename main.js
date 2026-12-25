@@ -41,6 +41,7 @@ class HttpsSync extends utils.Adapter {
         this.maxWaitTimer = null;
         this.networkUnblockTimer = null;
         this.midnightResetTimer = null;
+        this.devicesInterval = null;
         this.stopAdapter = false;
         this.restartLimit = {
             restartCount: 0,
@@ -76,12 +77,20 @@ class HttpsSync extends utils.Adapter {
         await this.setState("info.connection", false, true);
 
         // Check instance settings
+        if (typeof this.config.name !== "string" || this.config.name == "") {
+            this.log.warn("Name missing!");
+            return;
+        }
         if (typeof this.config.login_url !== "string" || this.config.login_url == "") {
             this.log.warn("Login URL missing!");
             return;
         }
         if (typeof this.config.states_url !== "string" || this.config.states_url == "") {
             this.log.warn("State URL missing!");
+            return;
+        }
+        if (typeof this.config.device_url !== "string" || this.config.device_url == "") {
+            this.log.warn("Device URL missing!");
             return;
         }
         if (typeof this.config.apikey !== "string" || this.config.apikey == "") {
@@ -105,11 +114,11 @@ class HttpsSync extends utils.Adapter {
             return;
         }
 
-        // 0. Create objects
+        // 1. Create objects
         await this.initLimitStates();
         await this.createInfos();
 
-        // 1. Read out stored states
+        // 2. Read out stored states
         const session = await this.getStateAsync(`state.session`);
         if (session && session.val != null && typeof session.val === "string" && session.val.length > 10) {
             try {
@@ -153,18 +162,18 @@ class HttpsSync extends utils.Adapter {
             }
         }
 
-        // 2. synchronize stored values
+        // 3. synchronize stored values
         await this.updateLastSyncState(0, 0); // Checks upon startup whether a new day has begun
         this.scheduleMidnightSyncReset();
         await this.saveNetworkOfflineState();
         await this.setRequestErrorCount();
 
-        // 3. If a 1-hour lockout is still active after a restart -> start the timer
+        // 4. If a 1-hour lockout is still active after a restart -> start the timer
         if (this.networkOfflineState.blockedUntil > Date.now()) {
             this.scheduleNetworkUnblock();
         }
 
-        // 4. Check & increment restart limit
+        // 5. Check & increment restart limit
         let diffTime = new Date().getTime() - this.restartLimit.restartLast;
         const actualWeek = this.getWeek();
         if (diffTime > 24 * 60 * 1000 * 60 || this.restartLimit.day != actualWeek) {
@@ -182,7 +191,7 @@ class HttpsSync extends utils.Adapter {
             return;
         }
 
-        // 5. Load language & enums, and start MQTT
+        // 6. Load language & enums, and start MQTT
         this.mqtt = new HttpsSyncMqtt(this);
         const obj = await this.getForeignObjectAsync("system.config");
         if (obj && obj.common && obj.common.language) {
@@ -209,7 +218,14 @@ class HttpsSync extends utils.Adapter {
                 this.log.warn("MQTT start delayed due to active network offline block.");
             }
         }
-        //this.subscribeStates("*");
+        await this.fetchActiveDevices();
+        this.subscribeStates("*");
+        this.devicesInterval = this.setInterval(
+            async () => {
+                await this.fetchActiveDevices();
+            },
+            15 * 60 * 1000,
+        );
     }
 
     /**
@@ -238,6 +254,9 @@ class HttpsSync extends utils.Adapter {
             if (this.midnightResetTimer) {
                 this.clearTimeout(this.midnightResetTimer);
                 this.midnightResetTimer = null;
+            }
+            if (this.devicesInterval) {
+                this.clearInterval(this.devicesInterval);
             }
             callback();
         } catch (error) {
@@ -322,6 +341,12 @@ class HttpsSync extends utils.Adapter {
         if (!state || !this.enum_states[id] || this.stopAdapter) {
             return;
         }
+
+        if (!state.ack && id.includes(".devices.") && id.endsWith(".logout") && state.val === true) {
+            this.logoutStateChannge(id);
+            return;
+        }
+
         if (this.enum_states[id].val != state.val) {
             this.saveEvents(id, state);
         }
@@ -369,21 +394,48 @@ class HttpsSync extends utils.Adapter {
      * @param {string} id
      * @param {string} objectId
      */
-    changeFewerMember(id, objectId) {
-        let new_array = [];
-        new_array.push(this.enum_states[objectId]);
-        this.sendEncrypted(new_array);
-        delete this.enum_states[objectId];
-        new_array = [];
-        const adapter = objectId.split(".").slice(0, 2).join(".");
-        for (const member of this.ada_subscribe[adapter]) {
-            if (member != objectId) {
-                new_array.push(member);
-            }
+    async changeFewerMember(id, objectId) {
+        if (!this.enum_states[objectId]) {
+            return;
         }
-        this.ada_subscribe[adapter] = new_array;
-        if (this.ada_subscribe[adapter].length < 49) {
-            this.unsubscribeForeignStates(objectId);
+
+        // Check whether the object still exists in at least one other active enum
+        if (this.double[objectId] && this.double[objectId] > 0) {
+            --this.double[objectId];
+            this.log.debug(`Object ${objectId} was removed from enum ${id}, but still exists in another active enum.`);
+
+            // If the stored enum_name pointed to the removed enum, update it to point to a remaining enum.
+            if (this.enum_states[objectId].enum_name === id) {
+                for (const [enumName, members] of Object.entries(this.enum_object)) {
+                    if (enumName !== id && Array.isArray(members) && members.includes(objectId)) {
+                        this.enum_states[objectId].enum_name = enumName;
+                        await this.sendEncrypted([this.enum_states[objectId]]);
+                        break;
+                    }
+                }
+            }
+            return;
+        }
+
+        // Object no longer exists in any other enum -> send with is_active: 0 (server will delete it from the DB)
+        const deletePayload = [
+            {
+                ...this.enum_states[objectId],
+                is_active: 0,
+            },
+        ];
+
+        await this.sendEncrypted(deletePayload);
+        delete this.enum_states[objectId];
+        delete this.double[objectId];
+
+        const adapter = objectId.split(".").slice(0, 2).join(".");
+        if (Array.isArray(this.ada_subscribe[adapter])) {
+            this.ada_subscribe[adapter] = this.ada_subscribe[adapter].filter(member => member !== objectId);
+
+            if (this.ada_subscribe[adapter].length < 49) {
+                await this.unsubscribeForeignStatesAsync(objectId);
+            }
         }
     }
 
@@ -406,6 +458,7 @@ class HttpsSync extends utils.Adapter {
                         : obj_check.common.name;
                 const data = {
                     objectId: objectId,
+                    device_name: this.getDeviceName(),
                     adapter: adapter,
                     enum_name: id,
                     val: state.val,
@@ -442,6 +495,21 @@ class HttpsSync extends utils.Adapter {
     }
 
     /**
+     * @param {string} id
+     */
+    async logoutStateChannge(id) {
+        const obj = await this.getObjectAsync(id);
+        const rawDeviceId = obj?.native?.raw_device_id;
+
+        if (rawDeviceId) {
+            this.log.info(`Logout triggered for device: ${rawDeviceId}`);
+            await this.logoutDevice(rawDeviceId);
+        } else {
+            this.log.warn(`Could not resolve raw_device_id for ${id}`);
+        }
+    }
+
+    /**
      * Store events and send them after 5 seconds
      *
      * @param {string} id - State ID
@@ -455,6 +523,7 @@ class HttpsSync extends utils.Adapter {
 
         this.eventBuffer.set(id, {
             objectId: id,
+            device_name: this.getDeviceName(),
             adapter: adapterInstance,
             enum_name: this.enum_states[id].enum_name,
             val: state.val,
@@ -549,6 +618,7 @@ class HttpsSync extends utils.Adapter {
                                         : obj.common.name;
                                 const data = {
                                     objectId: objectId,
+                                    device_name: this.getDeviceName(),
                                     adapter: adapter,
                                     enum_name: enum_single.enum_name,
                                     val: state.val,
@@ -573,7 +643,7 @@ class HttpsSync extends utils.Adapter {
                                         ++this.double[objectId];
                                     }
                                     this.log.info(
-                                        `Object ${objectId} exist in enum ${this.enum_states[objectId].enum}`,
+                                        `Object ${objectId} exist in enum ${this.enum_states[objectId].enum_name}`,
                                     );
                                 }
                             } else {
@@ -606,6 +676,8 @@ class HttpsSync extends utils.Adapter {
             this.sendEncrypted(all_states);
             return true;
         }
+        // Even if no enums are currently active locally, clean up any orphaned server entries!
+        await this.syncRemovedEnumStates();
         return false;
     }
 
@@ -721,7 +793,7 @@ class HttpsSync extends utils.Adapter {
      * Provides a human-readable device name (e.g., from the adapter configuration or instance name)
      */
     getDeviceName() {
-        return `ioBroker (${this.namespace})`;
+        return this.config.name || `iobroker (${this.namespace})`;
     }
 
     /**
@@ -963,6 +1035,261 @@ class HttpsSync extends utils.Adapter {
     }
 
     /**
+     * Retrieves active device sessions from devices.php and writes them to ioBroker objects
+     */
+    async fetchActiveDevices() {
+        if (!(await this.canSendRequests())) {
+            return;
+        }
+        try {
+            let token = await this.ensureValidToken();
+            const deviceId = this.getDeviceId();
+
+            // Derive URL (if devices_url does not exist separately in this.config)
+            const devicesUrl = this.config.device_url || this.config.states_url.replace(/[^/]+$/, "devices.php");
+
+            const doRequest = async accessToken => {
+                return await fetch(devicesUrl, {
+                    method: "GET",
+                    headers: {
+                        Authorization: `Bearer ${accessToken}`,
+                        "X-Device-ID": deviceId,
+                        Accept: "application/json",
+                    },
+                    signal: AbortSignal.timeout(20000),
+                });
+            };
+
+            let response = await doRequest(token);
+
+            // Automatic token refresh upon 401 (identical to sendEncrypted)
+            if (response.status === 401) {
+                this.log.warn("Server reports 401 Unauthorized on devices.php. Attempting token refresh...");
+                await this.refreshAccessToken();
+                token = this.authState.accessToken;
+                response = await doRequest(token);
+            }
+
+            const result = await response.json();
+
+            if (
+                typeof result !== "object" ||
+                result === null ||
+                !("devices" in result) ||
+                !Array.isArray(result.devices)
+            ) {
+                this.log.warn("Invalid response format from devices.php: 'devices' array missing.");
+                return;
+            }
+
+            if (!response.ok) {
+                this.log.debug(`Error fetching devices (HTTP ${response.status}): ${JSON.stringify(result)}`);
+                ++this.requestErrorLimit.requestErrorCount;
+                await this.setRequestErrorCount();
+                return;
+            }
+
+            if (!result || !Array.isArray(result.devices)) {
+                this.log.warn("Invalid response format from devices.php: 'devices' array missing.");
+                return;
+            }
+
+            this.requestErrorLimit.requestErrorCount = 0;
+            const activeIds = new Set();
+
+            // Write each device into the ioBroker object tree under "devices.<device_id>"
+            for (const dev of result.devices) {
+                const safeId = String(dev.device_id).replace(/[^a-zA-Z0-9_-]/g, "_");
+                activeIds.add(safeId);
+                const baseId = `devices.${safeId}`;
+
+                await this.setObjectNotExistsAsync(baseId, {
+                    type: "channel",
+                    common: { name: dev.device_name || safeId },
+                    native: {},
+                });
+
+                await this.upsertDeviceState(
+                    `${baseId}.device_id`,
+                    "Device ID",
+                    "string",
+                    "info.address",
+                    String(dev.device_id),
+                );
+                await this.upsertDeviceState(
+                    `${baseId}.device_name`,
+                    "Device Name",
+                    "string",
+                    "info.name",
+                    String(dev.device_name || "Unbekannt"),
+                );
+                await this.upsertDeviceState(
+                    `${baseId}.created_at`,
+                    "Created At",
+                    "number",
+                    "date",
+                    Number(dev.created_at) * 1000,
+                );
+                await this.upsertDeviceState(
+                    `${baseId}.refresh_expires_at`,
+                    "Refresh Token Expires At",
+                    "number",
+                    "value.time",
+                    Number(dev.refresh_expires_at) * 1000,
+                );
+                await this.upsertDeviceState(
+                    `${baseId}.is_used`,
+                    "Is Used",
+                    "boolean",
+                    "indicator",
+                    Boolean(Number(dev.is_used)),
+                );
+                await this.upsertDeviceState(
+                    `${baseId}.is_current_device`,
+                    "Is Current Device",
+                    "boolean",
+                    "indicator",
+                    Boolean(dev.is_current_device),
+                );
+
+                // Create a logout button only for non-personal devices
+                const logoutButtonId = `${baseId}.logout`;
+                if (!dev.is_current_device) {
+                    await this.setObjectNotExistsAsync(logoutButtonId, {
+                        type: "state",
+                        common: {
+                            name: "Logout Device",
+                            type: "boolean",
+                            role: "button",
+                            read: false,
+                            write: true,
+                        },
+                        native: {
+                            raw_device_id: String(dev.device_id),
+                        },
+                    });
+                } else {
+                    await this.delObjectAsync(logoutButtonId).catch(() => {});
+                }
+            }
+
+            // Optional: Remove expired/deleted devices from the ioBroker object tree
+            await this.cleanupOldDevices(activeIds);
+
+            this.log.debug(`Successfully updated ${result.devices.length} active device sessions.`);
+        } catch (error) {
+            await this.errorHandler(error);
+        }
+        await this.setRequestErrorCount();
+    }
+
+    /**
+     * Creates a device state and updates its value
+     *
+     * @param {string} id
+     * @param {string} name
+     * @param {ioBroker.CommonType} type
+     * @param {string} role
+     * @param {ioBroker.StateValue} val
+     */
+    async upsertDeviceState(id, name, type, role, val) {
+        await this.setObjectNotExistsAsync(id, {
+            type: "state",
+            common: {
+                name,
+                type,
+                role,
+                read: true,
+                write: false,
+            },
+            native: {},
+        });
+        await this.setState(id, { val, ack: true });
+    }
+
+    /**
+     * Sends a DELETE request to devices.php to log out a device
+     *
+     * @param {string} targetDeviceId
+     */
+    async logoutDevice(targetDeviceId) {
+        if (!(await this.canSendRequests())) {
+            return;
+        }
+        try {
+            let token = await this.ensureValidToken();
+            const currentDeviceId = this.getDeviceId();
+            const devicesUrl = this.config.device_url || this.config.states_url.replace(/[^/]+$/, "devices.php");
+
+            const doDelete = async accessToken => {
+                return await fetch(devicesUrl, {
+                    method: "DELETE",
+                    headers: {
+                        Authorization: `Bearer ${accessToken}`,
+                        "X-Device-ID": currentDeviceId,
+                        "Content-Type": "application/json",
+                        Accept: "application/json",
+                    },
+                    body: JSON.stringify({ device_id: targetDeviceId }),
+                    signal: AbortSignal.timeout(20000),
+                });
+            };
+
+            let response = await doDelete(token);
+
+            if (response.status === 401) {
+                this.log.warn("Server reports 401 Unauthorized on DELETE. Attempting token refresh...");
+                await this.refreshAccessToken();
+                token = this.authState.accessToken;
+                response = await doDelete(token);
+            }
+
+            const result = await response.json();
+            const isSuccess =
+                typeof result === "object" && result !== null && "success" in result && result.success === true;
+
+            if (!response.ok || !isSuccess) {
+                this.log.warn(
+                    `Failed to logout device ${targetDeviceId} (HTTP ${response.status}): ${JSON.stringify(result)}`,
+                );
+                return;
+            }
+
+            if (!response.ok || !result.success) {
+                this.log.warn(
+                    `Failed to logout device ${targetDeviceId} (HTTP ${response.status}): ${JSON.stringify(result)}`,
+                );
+                return;
+            }
+
+            this.log.info(`Successfully logged out remote device: ${targetDeviceId}`);
+
+            // Reload the device list immediately so that the channel disappears from ioBroker
+            await this.fetchActiveDevices();
+        } catch (error) {
+            await this.errorHandler(error);
+        }
+    }
+
+    /**
+     * Deletes device channels that are no longer included in the current API response
+     *
+     * @param {Set<string>} activeIds
+     */
+    async cleanupOldDevices(activeIds) {
+        const existingChannels = await this.getChannelsOfAsync("devices");
+        for (const channel of existingChannels) {
+            // channel._id hat das Format "https-sync.0.devices.<safeId>"
+            const parts = channel._id.split(".");
+            const channelId = parts[parts.length - 1];
+            if (!activeIds.has(channelId)) {
+                this.log.debug(`Removing expired device channel: ${channelId}`);
+                await this.delObjectAsync(`devices.${channelId}`, { recursive: true });
+            }
+        }
+    }
+
+    /**
      * Checks all active limits (daily error limit and temporary network offline block).
      *
      * @returns {Promise<boolean>} true if requests are allowed; false if any block is active.
@@ -1197,14 +1524,14 @@ class HttpsSync extends utils.Adapter {
                 const parsed = JSON.parse(currentState.val);
                 totalRequests = Number(parsed.totalRequests) || 0;
 
-                // Tageszähler nur übernehmen, wenn der gespeicherte Eintrag von heute stammt
+                // Only carry over the daily counter if the saved entry is from today
                 if (parsed.day === today) {
                     totalCount = Number(parsed.totalCount) || 0;
                     requestCount = Number(parsed.requestCount) || 0;
                     lastSync = parsed.lastSync || "";
                 }
             } catch {
-                // Parse-Fehler ignorieren und bei 0 starten
+                // Ignore parse errors and start at 0
             }
         }
 
@@ -1230,14 +1557,85 @@ class HttpsSync extends utils.Adapter {
         }
 
         const now = new Date();
-        const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 2); // 00:00:02 Uhr
+        const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 2); // 00:00:02 Clock
         const msUntilMidnight = nextMidnight.getTime() - now.getTime();
 
         this.midnightResetTimer = this.setTimeout(async () => {
             this.log.debug("Midnight reached – resetting daily sync counter (totalCount).");
             await this.updateLastSyncState(0, 0);
-            this.scheduleMidnightSyncReset(); // Timer direkt für die nächste Nacht planen
+            this.scheduleMidnightSyncReset(); // Schedule a timer directly for the following night
         }, msUntilMidnight);
+    }
+
+    /**
+     * Fetches all objectIds from the server, compares them against this.enum_states,
+     * and sends back objects that no longer exist, with is_active: 0, to trigger their deletion.
+     */
+    async syncRemovedEnumStates() {
+        if (!(await this.canSendRequests())) {
+            return;
+        }
+
+        try {
+            let token = await this.ensureValidToken();
+            const deviceId = this.getDeviceId();
+
+            const doGet = async accessToken => {
+                return await fetch(this.config.states_url, {
+                    method: "GET",
+                    headers: {
+                        Authorization: `Bearer ${accessToken}`,
+                        "X-Device-ID": deviceId,
+                        Accept: "application/json",
+                    },
+                    signal: AbortSignal.timeout(20000),
+                });
+            };
+
+            let response = await doGet(token);
+
+            if (response.status === 401) {
+                this.log.warn("Server reports 401 Unauthorized on GET states. Attempting token refresh...");
+                await this.refreshAccessToken();
+                token = this.authState.accessToken;
+                response = await doGet(token);
+            }
+
+            const result = await response.json();
+
+            if (
+                !response.ok ||
+                typeof result !== "object" ||
+                result === null ||
+                !("objectIds" in result) ||
+                !Array.isArray(result.objectIds)
+            ) {
+                this.log.warn(`Error fetching server objectIds (HTTP ${response.status}): ${JSON.stringify(result)}`);
+                return;
+            }
+
+            // Find all server IDs that are no longer present in the active local enums
+            const obsoleteItems = [];
+            for (const serverObjectId of result.objectIds) {
+                if (typeof serverObjectId === "string" && !this.enum_states[serverObjectId]) {
+                    obsoleteItems.push({
+                        objectId: serverObjectId,
+                        is_active: 0,
+                    });
+                }
+            }
+
+            if (obsoleteItems.length === 0) {
+                this.log.debug("No obsolete states found on server. Database is in sync.");
+                return;
+            }
+
+            this.log.info(`Found ${obsoleteItems.length} obsolete states on server. Sending deactivation/delete...`);
+
+            await this.sendEncrypted(obsoleteItems);
+        } catch (error) {
+            await this.errorHandler(error);
+        }
     }
 
     /**

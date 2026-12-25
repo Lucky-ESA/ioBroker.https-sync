@@ -6,6 +6,8 @@
     "active_enum_tt": "Enum inschakelen",
     "apikey": "API-sleutel",
     "apikey_tt": "De API-sleutel moet dezelfde zijn op de server.",
+    "device_url": "Apparaat-URL",
+    "device_url_tt": "URL voor het ophalen van actieve sessies",
     "enum_name": "Enum",
     "enum_name_tt": "Enum",
     "https": "Server",
@@ -21,6 +23,8 @@
     "mqtt_user_tt": "MQTT-gebruiker",
     "name": "Naam",
     "name_tt": "Naam",
+    "name_unique": "Naam",
+    "name_unique_tt": "Unieke naam voor een opdracht",
     "secretKey": "Geheime sleutel",
     "secretKey_tt": "De geheime sleutel moet 32 ​​bits lang zijn en moet op de server hetzelfde zijn."
 }

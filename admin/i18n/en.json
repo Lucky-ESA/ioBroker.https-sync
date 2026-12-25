@@ -22,5 +22,9 @@
     "enum_name": "Enum",
     "enum_name_tt": "Enum",
     "login_url": "Login URL",
-    "login_url_tt": "Full path to the PHP-Login file"
+    "login_url_tt": "Full path to the PHP-Login file",
+    "device_url": "Device URL",
+    "device_url_tt": "URL for retrieving active sessions",
+    "name_unique": "Name",
+    "name_unique_tt": "Unique name for an assignment"
 }

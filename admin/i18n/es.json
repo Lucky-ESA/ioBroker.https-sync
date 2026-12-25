@@ -6,6 +6,8 @@
     "active_enum_tt": "habilitación de enumeración",
     "apikey": "Clave API",
     "apikey_tt": "La clave API debe ser la misma en el servidor.",
+    "device_url": "URL del dispositivo",
+    "device_url_tt": "URL para recuperar sesiones activas",
     "enum_name": "enumeración",
     "enum_name_tt": "enumeración",
     "https": "Servidor",
@@ -21,6 +23,8 @@
     "mqtt_user_tt": "Usuario MQTT",
     "name": "Nombre",
     "name_tt": "Nombre",
+    "name_unique": "Nombre",
+    "name_unique_tt": "Nombre único para una tarea",
     "secretKey": "clave secreta",
     "secretKey_tt": "La clave secreta debe tener 32 bits y debe ser la misma en el servidor."
 }

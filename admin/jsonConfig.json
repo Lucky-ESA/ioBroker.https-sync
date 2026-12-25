@@ -12,6 +12,18 @@
                     "text": "Server settings",
                     "size": 2
                 },
+                "name": {
+                    "type": "text",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "label": "name_unique",
+                    "tooltip": "name_unique_tt",
+                    "default": ""
+                },
                 "states_url": {
                     "type": "text",
                     "newLine": true,
@@ -35,6 +47,18 @@
                     "label": "login_url",
                     "tooltip": "login_url_tt",
                     "default": "https://example.com/iobroker/login.php"
+                },
+                "device_url": {
+                    "type": "text",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
+                    "label": "device_url",
+                    "tooltip": "device_url_tt",
+                    "default": "https://example.com/iobroker/device.php"
                 },
                 "apikey": {
                     "type": "password",

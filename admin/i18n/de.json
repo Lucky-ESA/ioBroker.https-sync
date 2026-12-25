@@ -6,6 +6,8 @@
     "active_enum_tt": "Enum-Aktivierung",
     "apikey": "API-Schlüssel",
     "apikey_tt": "Der API-Schlüssel muss auf dem Server identisch sein.",
+    "device_url": "Geräte-URL",
+    "device_url_tt": "URL zum Abrufen aktiver Sitzungen",
     "enum_name": "Aufzählung",
     "enum_name_tt": "Aufzählung",
     "https": "Server",
@@ -21,6 +23,8 @@
     "mqtt_user_tt": "MQTT-Benutzer",
     "name": "Name",
     "name_tt": "Name",
+    "name_unique": "Name",
+    "name_unique_tt": "Eindeutiger Name für eine Aufgabe",
     "secretKey": "Geheimer Schlüssel",
-    "secretKey_tt": "Der geheime Schlüssel muss 32 Bit lang sein und auf dem Server identisch sein."
+    "secretKey_tt": "Der geheime Schlüssel muss 32 Bit lang und auf dem Server identisch sein."
 }
