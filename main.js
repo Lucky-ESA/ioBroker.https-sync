@@ -366,7 +366,18 @@ class HttpsSync extends utils.Adapter {
             return;
         }
 
-        if (this.enum_states[id].val != state.val) {
+        const oldVal = this.enum_states[id].val;
+        const newVal = state.val;
+
+        const hasChanged =
+            typeof oldVal === "object" || typeof newVal === "object"
+                ? JSON.stringify(oldVal) !== JSON.stringify(newVal)
+                : oldVal !== newVal;
+
+        if (hasChanged) {
+            this.enum_states[id].val = newVal;
+            this.enum_states[id].ack = state.ack;
+            this.enum_states[id].ts = state.ts;
             this.saveEvents(id, state);
         }
     }
@@ -1092,6 +1103,7 @@ class HttpsSync extends utils.Adapter {
             }
 
             const result = await response.json();
+            this.log.debug(`Response: ${JSON.stringify(result)}`);
 
             if (
                 typeof result !== "object" ||
